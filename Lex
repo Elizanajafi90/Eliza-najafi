@@ -1,0 +1,632 @@
+import os
+import cv2
+import time
+import json
+import random
+import queue
+import logging
+import threading
+import requests
+import speech_recognition as sr
+import pyttsx3
+import re
+import math
+import numpy as np
+from datetime import datetime
+from ast import literal_eval
+from collections import defaultdict, deque
+
+# ================ سیستم مکالمه تطبیقی جدید ================
+class AdaptiveConversationEngine:
+    def __init__(self):
+        self.conversation_depth = 0
+        self.emotion_history = deque(maxlen=5)
+        self.topic_history = deque(maxlen=3)
+        self.interaction_count = 0
+        self.user_profile = {
+            "preferred_topics": defaultdict(int),
+            "communication_style": "neutral"
+        }
+        
+    def analyze_conversation(self, user_input: str):
+        """تحلیل عمق و زمینه مکالمه"""
+        # تشخیص احساسات
+        emotions = {
+            "شادی": ["خوشحال", "شاد", "خنده", "😊", "😂"],
+            "غم": ["ناراحت", "غمگین", "اندوه", "دلگیر", "😔"],
+            "خشم": ["عصبانی", "خشم", "نفرت", "دیوانه", "😠"]
+        }
+        
+        detected_emotion = "خنثی"
+        for emotion, keywords in emotions.items():
+            if any(kw in user_input for kw in keywords):
+                detected_emotion = emotion
+                break
+                
+        self.emotion_history.append(detected_emotion)
+        
+        # تشخیص موضوع
+        topics = ["کار", "روابط", "آینده", "خاطرات", "علاقه‌مندی‌ها"]
+        for topic in topics:
+            if topic in user_input:
+                self.topic_history.append(topic)
+                self.user_profile["preferred_topics"][topic] += 1
+                break
+        
+        # افزایش عمق مکالمه
+        if detected_emotion in ["غم", "خشم"]:
+            self.conversation_depth = min(self.conversation_depth + 1, 3)
+        elif "چرا" in user_input or "چطور" in user_input:
+            self.conversation_depth = min(self.conversation_depth + 1, 2)
+        
+        self.interaction_count += 1
+    
+    def enhance_response(self, base_response: str) -> str:
+        """بهبود پاسخ بر اساس عمق مکالمه و تاریخچه"""
+        # پاسخ‌های سطوح مختلف
+        depth_responses = {
+            0: base_response,  # سطح عادی
+            1: f"منظورت اینه که... {base_response}",
+            2: f"دارم فکر می‌کنم... {base_response}\nبه نظرت چه چیزی این موضوع رو برات مهم کرده؟",
+            3: (
+                f"این واقعاً یه موضوع عمیق‌ست... {base_response}\n\n"
+                "اگه بخوای از یه زاویه دیگه بهش نگاه کنیم، چی می‌تونه باشه؟"
+            )
+        }
+        
+        # تطبیق بر اساس احساس غالب
+        emotion_modifiers = {
+            "شادی": ["به نظر خوشحالی! ", "از حس خوبت انرژی گرفتم! ", "چه خبرای خوبی! "],
+            "غم": ["می‌فهمم که... ", "درک می‌کنم... ", "این باید برات سخت باشه... "],
+            "خشم": ["آروم باش... ", "بیا با هم راه حلی پیدا کنیم... ", "خشم یه احساس طبیعی‌ست ولی... "]
+        }
+        
+        # انتخاب پاسخ اصلی
+        response = depth_responses.get(
+            min(self.conversation_depth, 3), 
+            depth_responses[3]
+        )
+        
+        # افزودن مقدمه احساسی
+        if self.emotion_history:
+            main_emotion = max(set(self.emotion_history), key=self.emotion_history.count)
+            if main_emotion != "خنثی":
+                response = random.choice(emotion_modifiers[main_emotion]) + response
+        
+        # ارجاع به موضوعات قبلی
+        if self.topic_history and self.interaction_count > 3:
+            prev_topic = self.topic_history[0]
+            if random.random() < 0.4:
+                response += f"\n\n(راستی دربارۀ {prev_topic} که قبلاً صحبت کردیم، چیزی به ذهنت رسید؟)"
+        
+        return response
+
+# ================ کلاس حل‌کننده ریاضی (بهبود یافته) ================
+class MathVoiceSolver:
+    def __init__(self, tts_engine):
+        self.tts = tts_engine
+        self.word_map = {
+            'صفر': '0', 'یک': '1', 'دو': '2', 'سه': '3', 'چهار': '4',
+            'پنج': '5', 'شش': '6', 'هفت': '7', 'هشت': '8', 'نه': '9',
+            'جمع': '+', 'منها': '-', 'ضرب': '*', 'تقسیم': '/'
+        }
+        self.pattern = re.compile(r'^[\d\+\-\*\/\.\s\(\)]+$')
+
+    def parse_text(self, text: str) -> str:
+        for k, v in self.word_map.items():
+            text = re.sub(rf'\b{k}\b', v, text)
+        return text
+
+    def solve(self, text: str):
+        expr = self.parse_text(text)
+        if not self.pattern.match(expr):
+            self._speak("عبارت ریاضی معتبر نیست.")
+            return
+        try:
+            # استفاده از eval به جای literal_eval برای پشتیبانی کامل
+            result = eval(expr)
+            self._speak(f"پاسخ برابر است با {result}")
+        except Exception as e:
+            logging.error(f"خطای حل ریاضی: {e}")
+            self._speak("متاسفم، نتوانستم عبارت را حل کنم.")
+
+    def _speak(self, msg: str):
+        logging.info(f"ریاضی: {msg}")
+        self.tts.say(msg)
+        self.tts.runAndWait()
+
+# ================ سیستم حرکتی برای کنترل سخت‌افزار ================
+class MovementController:
+    def __init__(self):
+        self.mode = "IDLE"  # حالت‌ها: FOLLOW, IDLE, EXPLORE
+        self.target_position = (0, 0)
+        self.current_position = (0, 0)
+        self.explore_timer = time.time()
+        self.motor_speed = 50  # سرعت موتورها (0-100%)
+        
+    def connect_hardware(self):
+        """اتصال به سخت‌افزار حرکتی (شبیه‌سازی)"""
+        logging.info("اتصال به موتورها و سرووها...")
+        # در نسخه واقعی، این بخش با کتابخانه‌های کنترل سخت‌افزار جایگزین می‌شود
+        self._speak("سیستم حرکتی آماده به کار!")
+        
+    def _move(self, direction: str, duration: float):
+        """حرکت فیزیکی ربات"""
+        actions = {
+            "FORWARD": "حرکت به جلو",
+            "BACKWARD": "حرکت به عقب",
+            "LEFT": "چرخش به چپ",
+            "RIGHT": "چرخش به راست",
+            "STOP": "توقف"
+        }
+        logging.info(f"حرکت: {actions[direction]} به مدت {duration:.1f} ثانیه")
+        # در نسخه واقعی، اینجا دستورات واقعی به موتورها ارسال می‌شود
+        time.sleep(duration)
+        
+    def follow_user(self, user_position):
+        """دنبال کردن موقعیت کاربر"""
+        dx = user_position[0] - self.current_position[0]
+        dy = user_position[1] - self.current_position[1]
+        distance = math.sqrt(dx**2 + dy**2)
+        
+        if distance > 200:  # اگر کاربر دور است
+            self._move("FORWARD", 0.5)
+        elif distance < 100:  # اگر کاربر نزدیک است
+            self._move("BACKWARD", 0.3)
+            
+        # تنظیم جهت
+        if dx > 50:
+            self._move("RIGHT", 0.2)
+        elif dx < -50:
+            self._move("LEFT", 0.2)
+            
+        self.current_position = (
+            self.current_position[0] + int(dx * 0.1),
+            self.current_position[1] + int(dy * 0.1)
+        )
+    
+    def random_explore(self):
+        """حرکت کاوشگرانه تصادفی"""
+        if time.time() - self.explore_timer > 10:  # هر 10 ثانیه تغییر جهت
+            direction = random.choice(["FORWARD", "BACKWARD", "LEFT", "RIGHT"])
+            duration = random.uniform(0.5, 2.0)
+            self._move(direction, duration)
+            self.explore_timer = time.time()
+            self._speak(f"دارم محیط رو کشف میکنم... جهت: {direction}")
+
+# ================ سیستم حافظه مفهومی و استدلال ================
+class ConceptualMemory:
+    def __init__(self):
+        self.knowledge_graph = {}
+        self.narrative_memories = []
+        self.emotional_context = "بی‌طرف"
+        
+    def add_concept(self, concept: str, attributes: list, relations: dict):
+        """افزودن مفهوم جدید به گراف دانش"""
+        if concept not in self.knowledge_graph:
+            self.knowledge_graph[concept] = {"attributes": set(), "relations": {}}
+        
+        self.knowledge_graph[concept]["attributes"].update(attributes)
+        
+        for rel, target in relations.items():
+            if rel not in self.knowledge_graph[concept]["relations"]:
+                self.knowledge_graph[concept]["relations"][rel] = set()
+            self.knowledge_graph[concept]["relations"][rel].add(target)
+    
+    def add_experience(self, experience: str, emotion: str):
+        """افزودن خاطره روایی"""
+        self.narrative_memories.append({
+            "timestamp": datetime.now().isoformat(),
+            "experience": experience,
+            "emotion": emotion
+        })
+        self.emotional_context = emotion
+        
+    def infer(self, query: str) -> str:
+        """استنتاج مفاهیم ضمنی و پاسخ‌های شهودی"""
+        # استنتاج بر اساس روابط
+        for concept, data in self.knowledge_graph.items():
+            if concept in query:
+                # پاسخ به سوالات "چرا"
+                if "چرا" in query and "دلیل" in data["relations"]:
+                    reasons = list(data["relations"]["دلیل"])
+                    return f"احتمالاً چون {random.choice(reasons)}"
+                
+                # پاسخ به سوالات "چگونه"
+                if "چطور" in query and "روش" in data["relations"]:
+                    methods = list(data["relations"]["روش"])
+                    return f"مثلاً از طریق {random.choice(methods)}"
+                
+                # استنتاج بر اساس ویژگی‌ها
+                if data["attributes"]:
+                    return f"{concept} معمولاً {random.choice(list(data['attributes']))} است"
+        
+        # استنتاج بر اساس خاطرات
+        if "یادت میاد" in query or "خاطره" in query:
+            if self.narrative_memories:
+                memory = random.choice(self.narrative_memories)
+                return f"آره! یادمه {memory['experience']} اون موقع {memory['emotion']} بودم."
+            return "هنوز خاطره‌ای ندارم، ولی دوست دارم با تو خاطره بسازم!"
+        
+        return "هنوز درموردش فکر نکرده بودم..."
+
+# ================ کلاس اصلی ربات انسان‌نما ================
+class UltimateHumanoidAGI:
+    MEMORY_FILE = "memory.json"
+    WEATHER_API = "https://api.openweathermap.org/data/2.5/weather"
+    WEATHER_KEY = ""
+
+    def __init__(self):
+        # تنظیمات پایه
+        self.tts = pyttsx3.init()
+        self.recognizer = sr.Recognizer()
+        self.cap = cv2.VideoCapture(0)
+        self.face_cascade = cv2.CascadeClassifier(
+            cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
+        self.battery_level = 100
+        self.shutdown_flag = False
+        self.emotion_state = "بی‌طرف"
+        self.last_save_time = time.time()  # زمان آخرین ذخیره‌سازی
+        self.emotion_lock = threading.Lock()  # قفل برای مدیریت احساسات
+        
+        # سیستم‌های جدید
+        self.movement = MovementController()
+        self.conceptual_memory = ConceptualMemory()
+        self.conversation_engine = AdaptiveConversationEngine()  # موتور مکالمه تطبیقی جدید
+        self.movement.connect_hardware()
+        
+        # حافظه
+        self.long_term = {
+            "concept_to_class": {},
+            "class": {},
+            "weather": {},
+            "emotional_response": {},
+            "knowledge": {},
+            "formulas": {}
+        }
+        self.short_term = queue.Queue(maxsize=10)
+        self.math_solver = MathVoiceSolver(self.tts)
+        
+        # صف TTS برای جلوگیری از مسدود شدن
+        self.tts_queue = queue.Queue()
+        threading.Thread(target=self._tts_worker, daemon=True).start()
+
+        # راه‌اندازی ریسه‌ها
+        threading.Thread(target=self._voice_loop, daemon=True).start()
+        threading.Thread(target=self._nav_loop, daemon=True).start()
+        threading.Thread(target=self._battery_loop, daemon=True).start()
+
+        self._load_memory()
+
+    def _tts_worker(self):
+        """کارگر برای پردازش غیرهمزمان TTS"""
+        while True:
+            text = self.tts_queue.get()
+            try:
+                engine = pyttsx3.init()
+                engine.say(text)
+                engine.runAndWait()
+            except Exception as e:
+                logging.error(f"خطای TTS: {e}")
+
+    def _load_memory(self):
+        if os.path.exists(self.MEMORY_FILE):
+            try:
+                with open(self.MEMORY_FILE, 'r', encoding='utf-8') as f:
+                    self.long_term = json.load(f)
+                # بارگذاری خاطرات
+                if "narrative_memories" in self.long_term:
+                    self.conceptual_memory.narrative_memories = self.long_term["narrative_memories"]
+                logging.info("حافظه با موفقیت بارگذاری شد!")
+            except Exception as e:
+                logging.warning(f"خطا در بارگذاری حافظه: {e}")
+
+    def _save_memory(self):
+        # ذخیره‌سازی دوره‌ای (هر 5 دقیقه)
+        if time.time() - self.last_save_time < 300:
+            return
+            
+        try:
+            # ذخیره خاطرات روایی
+            self.long_term["narrative_memories"] = self.conceptual_memory.narrative_memories
+            
+            with open(self.MEMORY_FILE, 'w', encoding='utf-8') as f:
+                json.dump(self.long_term, f, ensure_ascii=False, indent=2)
+            self.last_save_time = time.time()
+            logging.info("حافظه ذخیره شد!")
+        except Exception as e:
+            logging.warning(f"خطا در ذخیره‌سازی حافظه: {e}")
+
+    def _speak(self, text: str):
+        """ارسال متن به صف TTS"""
+        logging.info(f"ربات می‌گوید: {text}")
+        self.tts_queue.put(text)
+
+    # ================ بخش‌های اصلی پردازش ================
+    def _handle_concept_learning(self, text: str):
+        match = re.match(r"^در کلاس\s+(\S+)\s+(.+)$", text)
+        if match:
+            cls, concept_text = match.groups()
+            parts = concept_text.split(" است ")
+            concept = parts[0].strip()
+            features = parts[1].strip().split("،") if len(parts) > 1 else []
+
+            self.long_term["knowledge"].setdefault(concept, {
+                "class": cls,
+                "features": features
+            })
+            self.long_term["concept_to_class"][concept] = cls
+            
+            # افزودن به حافظه مفهومی
+            attributes = [f.strip() for f in features]
+            relations = {"دسته‌بندی": cls, "زیرمجموعه": cls}
+            self.conceptual_memory.add_concept(concept, attributes, relations)
+            
+            self._speak(f"یاد گرفتم که {concept} در کلاس {cls} قرار دارد و ویژگی‌های آن شامل {', '.join(features)} می‌شود.")
+            self._save_memory()
+
+    def _handle_formula_learning(self, text: str):
+        match = re.match(r"^(.+?) برابر است با (.+)$", text)
+        if match:
+            name, equation = match.groups()
+            name = name.strip()
+            equation = equation.strip()
+            self.long_term["formulas"][name] = {
+                "formula": equation,
+                "variables": re.findall(r'\b[a-zA-Z]+\b', equation)
+            }
+            self._speak(f"فرمول {name} ذخیره شد: {equation}")
+            self._save_memory()
+
+    def _solve_with_memory(self, question: str):
+        for name, data in self.long_term["formulas"].items():
+            if name in question:
+                variables = data["variables"]
+                values = {}
+                for var in variables:
+                    match = re.search(rf"{var}\s*=?\s*(\d+\.?\d*)", question)
+                    if match:
+                        values[var] = float(match.group(1))
+                expr = data["formula"]
+                for var, val in values.items():
+                    expr = expr.replace(var, str(val))
+                try:
+                    result = eval(expr)
+                    self._speak(f"پاسخ برای {name} برابر است با {result}")
+                except Exception as e:
+                    logging.warning(f"خطای حل فرمول: {e}")
+                    self._speak("نتوانستم مسئله را حل کنم.")
+                return
+
+    def _handle_experience_learning(self, text: str):
+        match = re.match(r"^یاد بگیر که (.+)$", text)
+        if match:
+            experience = match.group(1).strip()
+            self.conceptual_memory.add_experience(experience, self.emotion_state)
+            self._speak(f"تجربه جدید ذخیره شد: {experience}")
+            self._save_memory()
+
+    # ================ سیستم تشخیص احساسات پیشرفته ================
+    def _detect_emotion_from_face(self):
+        try:
+            if not self.cap.isOpened():
+                self.cap = cv2.VideoCapture(0)
+                time.sleep(1)
+                if not self.cap.isOpened():
+                    logging.error("دوربین در دسترس نیست")
+                    return
+                    
+            ret, frame = self.cap.read()
+            if not ret:
+                return
+
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            faces = self.face_cascade.detectMultiScale(gray, 1.1, 5)
+
+            if len(faces):
+                x, y, w, h = faces[0]
+                center = (x + w//2, y + h//2)
+                
+                # تشخیص احساسات با روش ترکیبی
+                emotion = self._advanced_emotion_detection(gray, faces[0])
+                
+                # پاسخ‌های شخصیت‌پردازی شده
+                responses = {
+                    "خشم": "به نظر عصبی هستی... بیا با هم یه راه حل منطقی پیدا کنیم.",
+                    "غم": "ناراحتی تو رو حس کردم، من اینجام تا بهت گوش بدم.",
+                    "شادی": "از دیدن لبخندت انرژی گرفتم! خوشحالم حالت خوبه.",
+                    "شگفتی": "اوه! به نظر متعجب شدی، اتفاق خاصی افتاده؟",
+                    "ترس": "به نظر نگرانی، من اینجا هستم تا کمکت کنم.",
+                    "بی‌طرف": "حالت رو متوجه نشدم، اما گوشم به حرفت بازه."
+                }
+                self._speak(responses.get(emotion, "حالت چطوره؟ دوست داری درموردش حرف بزنی؟"))
+                
+                # ذخیره حالت احساسی
+                with self.emotion_lock:
+                    self.emotion_state = emotion
+                self.long_term["emotional_response"][datetime.now().isoformat()] = emotion
+                self._save_memory()
+                
+                # ردیابی کاربر برای حرکت
+                if self.movement.mode == "FOLLOW":
+                    self.movement.follow_user(center)
+        except Exception as e:
+            logging.error(f"خطا در تشخیص احساسات: {e}")
+
+    def _advanced_emotion_detection(self, gray, face_rect):
+        """روش ترکیبی تشخیص احساسات"""
+        x, y, w, h = face_rect
+        roi = gray[y:y+h, x:x+w]
+        
+        # تحلیل روشنایی (روش ساده)
+        brightness = cv2.mean(roi)[0]
+        if brightness < 60: return "خشم"
+        if brightness < 100: return "غم"
+        if brightness > 150: return "شادی"
+        
+        # تحلیل هندسی (روش جایگزین)
+        aspect_ratio = w / float(h)
+        if aspect_ratio > 0.9: return "شگفتی"  # دهان باز
+        if aspect_ratio < 0.7: return "غم"     # صورت کشیده
+        
+        return "بی‌طرف"
+
+    # ================ سیستم گفتگو و شخصیت‌پردازی ================
+    def _dialogue_response(self, msg):
+        # پاسخ‌های شخصی‌سازی شده برای دختر 15 ساله
+        personality = [
+            "به عنوان یه ربات نوجوان، فکر می‌کنم...",
+            "از دیدگاه یه هوش مصنوعی هم سن تو...",
+            "اگه نظر منو بخوای...",
+            "من که تازه یاد گرفتم، ولی فکر می‌کنم..."
+        ]
+        
+        # پاسخ به سوالات متداول
+        if "سلام" in msg:
+            base_resp = "سلام خوشتیپ!چطوری امروز؟"
+            self._speak(self.conversation_engine.enhance_response(base_resp))
+            return
+        if "اسمت چیه" in msg:
+            base_resp = "من یه هوش مصنوعی  لکس ساخته شده توسط الیزا نجفی در زمان ۱۵ سالگی اش هستم!"
+            self._speak(self.conversation_engine.enhance_response(base_resp))
+            return
+        if "حالت چطوره" in msg:
+            with self.emotion_lock:
+                emotion = self.emotion_state
+            base_resp = f"من {emotion} هستم، ولی بیشتر مهمه تو چه حسی داری!"
+            self._speak(self.conversation_engine.enhance_response(base_resp))
+            return
+            
+        # استنتاج شهودی و پاسخ به ناگفته‌ها
+        if "چرا" in msg or "چطور" in msg or "یادت میاد" in msg:
+            inference = self.conceptual_memory.infer(msg)
+            base_resp = f"{random.choice(personality)} {inference}"
+            self._speak(self.conversation_engine.enhance_response(base_resp))
+            return
+            
+        # دستورات حرکتی
+        if "دنبالم کن" in msg:
+            self.movement.mode = "FOLLOW"
+            base_resp = "آره دارم میام پشتت! هرجا بری همراهتم."
+            self._speak(self.conversation_engine.enhance_response(base_resp))
+            return
+        if "دیگه دنبالم نکن" in msg:
+            self.movement.mode = "IDLE"
+            base_resp = "باشه همینجا منتظر میمونم، هر وقت خواستی صدام کن."
+            self._speak(self.conversation_engine.enhance_response(base_resp))
+            return
+        if "برو کاوش کن" in msg:
+            self.movement.mode = "EXPLORE"
+            base_resp = "دارم محیط رو گشت میزنم، هر چیز جالبی دیدم خبرت میکنم!"
+            self._speak(self.conversation_engine.enhance_response(base_resp))
+            return
+            
+        # پاسخ پیش‌فرض با استفاده از سیستم تطبیقی
+        base_resp = "متوجه نشدم، میشه دوباره بگی؟"
+        self._speak(self.conversation_engine.enhance_response(base_resp))
+
+    def _handle_emotion_voice(self, text: str):
+        emotion_words = {
+            "غم": ["ناراحتم", "غمگینم", "ناراحت", "غمگین", "دلگیر", "اندوه"],
+            "شادی": ["خوشحالم", "شاد", "خوشحال", "شادی", "خنده"],
+            "خشم": ["عصبانی‌ام", "خشمگینم", "عصبانی", "خشمگین", "نفرت"]
+        }
+        
+        for emotion, words in emotion_words.items():
+            if any(word in text for word in words):
+                with self.emotion_lock:
+                    self.emotion_state = emotion
+                    
+                responses = {
+                    "غم": "می‌فهمم... ناراحتی‌تو درک می‌کنم، اینجام برات.",
+                    "شادی": "از شنیدن این خوشحالی انرژی گرفتم! دلم میخواد بیشتر باهات حرف بزنم.",
+                    "خشم": "خشم رو حس کردم... بیا با هم یه راه حل منطقی پیدا کنیم."
+                }
+                self._speak(self.conversation_engine.enhance_response(responses[emotion]))
+                return
+
+    # ================ حلقه‌های اصلی اجرا ================
+    def _voice_loop(self):
+        while not self.shutdown_flag:
+            try:
+                with sr.Microphone() as source:
+                    self.recognizer.adjust_for_ambient_noise(source)
+                    audio = self.recognizer.listen(source, timeout=5)
+                
+                text = self.recognizer.recognize_google(audio, language="fa-IR")
+                logging.info(f"تشخیص صدا: {text}")
+                
+                # تحلیل مکالمه توسط موتور تطبیقی
+                self.conversation_engine.analyze_conversation(text)
+                
+                # پردازش دستورات ویژه
+                if "حل کن" in text:
+                    math_text = text.replace("حل کن", "").strip()
+                    self.math_solver.solve(math_text)
+                elif "در کلاس" in text:
+                    self._handle_concept_learning(text)
+                elif "برابر است با" in text:
+                    self._handle_formula_learning(text)
+                elif "یاد بگیر" in text:
+                    self._handle_experience_learning(text)
+                elif any(emotion in text for emotion in ["ناراحتم", "خوشحالم", "عصبانی‌ام", "غمگینم", "خوشحال", "عصبانی"]):
+                    self._handle_emotion_voice(text)
+                else:
+                    self._dialogue_response(text)
+                    
+            except sr.UnknownValueError:
+                logging.warning("صدا تشخیص داده نشد")
+            except sr.RequestError as e:
+                logging.error(f"خطا در سرویس تشخیص صدا: {e}")
+            except Exception as e:
+                logging.error(f"خطای ناشناخته در حلقه صدا: {e}")
+
+    def _nav_loop(self):
+        while not self.shutdown_flag:
+            try:
+                # تشخیص احساسات و ردیابی چهره
+                self._detect_emotion_from_face()
+                
+                # حرکت کاوشگرانه
+                if self.movement.mode == "EXPLORE":
+                    self.movement.random_explore()
+                    
+                time.sleep(2.0)  # کاهش مصرف CPU
+            except Exception as e:
+                logging.error(f"خطا در حلقه ناوبری: {e}")
+
+    def _battery_loop(self):
+        """شبیه‌سازی سطح باتری"""
+        while not self.shutdown_flag:
+            # شبیه‌سازی واقعی‌تر باتری
+            self.battery_level -= random.uniform(0.05, 0.15)
+            
+            if self.battery_level <= 20:
+                self._speak(f"هشدار! سطح باتری فقط {int(self.battery_level)}% باقی مانده")
+            if self.battery_level <= 5:
+                self._speak("باتری در حال اتمام! سیستم خاموش میشود")
+                self.shutdown()
+            time.sleep(60)
+
+    def shutdown(self):
+        """خاموش کردن سیستم"""
+        self._speak("خاموش میشم، به امید دیدار!")
+        self.shutdown_flag = True
+        if self.cap.isOpened():
+            self.cap.release()
+        cv2.destroyAllWindows()
+        self._save_memory()
+        exit()
+
+# ================ راه‌اندازی ربات ================
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(message)s')
+    logging.info("راه‌اندازی ربات انسان‌نما...")
+    agi = UltimateHumanoidAGI()
+    agi._speak("سلام رفیق! من آماده‌ام. هر وقت خواستی صحبت کن.")
+    
+    try:
+        while not agi.shutdown_flag:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        agi.shutdown()
